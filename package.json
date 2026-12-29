@@ -1,0 +1,74 @@
+{
+  "name": "@ipwho/fastify",
+  "version": "0.1.0",
+  "description": "Fastify plugin for the IPWho.org IP geolocation API (https://www.ipwho.org): the visitor's country, currency, time zone and VPN/Tor flags on each request, with country block and allow hooks.",
+  "license": "MIT",
+  "author": "Lavrox",
+  "main": "./index.js",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./index.d.mts",
+        "default": "./index.mjs"
+      },
+      "require": {
+        "types": "./index.d.ts",
+        "default": "./index.js"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "index.mjs",
+    "index.d.ts",
+    "index.d.mts"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test test/plugin.test.js",
+    "test:types": "tsc -p test/tsconfig.json",
+    "test:package": "bash scripts/check-package.sh",
+    "example": "node example/server.js",
+    "prepublishOnly": "npm test"
+  },
+  "keywords": [
+    "fastify",
+    "fastify-plugin",
+    "geoip",
+    "ip-geolocation",
+    "geolocation",
+    "country-blocking",
+    "geoblocking",
+    "vpn-detection",
+    "currency",
+    "timezone",
+    "ipwho",
+    "lavrox"
+  ],
+  "homepage": "https://www.ipwho.org",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lavrox/ipwho-integration-fastify.git"
+  },
+  "bugs": {
+    "url": "https://github.com/lavrox/ipwho-integration-fastify/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "fastify-plugin": "^6.0.1"
+  },
+  "peerDependencies": {
+    "fastify": "^5.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "fastify": "^5.12.10",
+    "typescript": "5.9"
+  }
+}
