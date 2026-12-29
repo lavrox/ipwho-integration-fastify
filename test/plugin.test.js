@@ -287,6 +287,28 @@ test('a known country is kept when a later lookup fails or is refused', async (t
   }
 });
 
+test('a late burst reply does not shorten a longer pause', async (t) => {
+  const api = fakeApi(async (url, init, n) => {
+    await wait(n === 1 ? 20 : 60);
+    return json(429, { error: n === 1 ? 'rate_limit_exceeded' : 'burst_limit_exceeded' });
+  });
+  const get = await serve(t, options(api));
+  await Promise.all([get('91.0.0.1'), get('91.0.0.2')]);
+  assert.equal(api.calls.length, 2);
+  await wait(1100);
+  assert.equal((await get.body('91.0.0.3')).error, 'rate_limit_exceeded');
+  assert.equal(api.calls.length, 2);
+});
+
+test('an async onError that rejects does not crash or fail the request', async (t) => {
+  const onError = async () => {
+    throw new Error('logger down');
+  };
+  const get = await serve(t, options(fakeApi(() => json(500, {})), { onError }));
+  assert.equal((await get('91.0.0.1')).statusCode, 200);
+  await wait(20); // an unhandled rejection would fail this test
+});
+
 test('errors reported to onError never contain the key', async (t) => {
   const seen = [];
   const api = fakeApi(() => Promise.reject(new TypeError('bad header: secret-key-123')));
@@ -361,6 +383,72 @@ test('blockCountries works per route, per scope and across the app', async (t) =
   assert.deepEqual(slow.json(), { country: 'DE' });
   assert.equal((await get('91.0.0.1', '/shop')).statusCode, 403);
   assert.equal((await get('91.0.0.1', '/elsewhere')).statusCode, 200);
+});
+
+/** One refused request with this onBlock. `reached` says if the handler ran. */
+async function refusedWith(t, onBlock, setup = () => {}) {
+  let reached = false;
+  const get = await serve(t, options(fakeApi()), (app) => {
+    setup(app);
+    app.get('/', { onRequest: blockCountries(['DE'], { onBlock }) }, async () => {
+      reached = true;
+      return 'in';
+    });
+  });
+  const res = await get('91.0.0.1');
+  assert.equal(reached, false);
+  return res;
+}
+
+test('what onBlock returns without sending is sent', { timeout: 4000 }, async (t) => {
+  assert.equal((await refusedWith(t, () => 'no entry')).body, 'no entry');
+  assert.deepEqual((await refusedWith(t, () => ({ blocked: true }))).json(), { blocked: true });
+  const later = await refusedWith(t, async (request, reply) => {
+    reply.code(451);
+    await wait(5);
+    return { blocked: true };
+  });
+  assert.equal(later.statusCode, 451);
+  assert.equal(later.headers['cache-control'], 'private, no-store');
+});
+
+test('onBlock that sends is answered once, however it returns', { timeout: 4000 }, async (t) => {
+  // An onSend hook that takes its time: reply.sent is still false after send().
+  const slowSend = (app) => app.addHook('onSend', async (request, reply, payload) => {
+    await wait(20);
+    return payload;
+  });
+  const cases = [
+    (request, reply) => { reply.send('sent'); },
+    (request, reply) => reply.send('sent'),
+    async (request, reply) => reply.send('sent'),
+    async (request, reply) => { await reply.send('sent'); },
+    (request, reply) => { reply.send('sent'); return 'not this'; },
+  ];
+  for (const onBlock of cases) assert.equal((await refusedWith(t, onBlock, slowSend)).body, 'sent', String(onBlock));
+});
+
+test('onBlock may send a moment after it returns, as file and view helpers do', { timeout: 4000 }, async (t) => {
+  const res = await refusedWith(t, async (request, reply) => {
+    setTimeout(() => reply.code(410).send('later'), 30);
+    return reply;
+  });
+  assert.equal(res.statusCode, 410);
+  assert.equal(res.body, 'later');
+});
+
+test('onBlock that never answers is an error, not a hung request', { timeout: 9000 }, async (t) => {
+  const results = await Promise.all([
+    refusedWith(t, () => {}),
+    refusedWith(t, async (request, reply) => reply.code(403)),
+    refusedWith(t, (request, reply) => reply.code(403)),
+  ]);
+  // Fastify's error handler keeps an error status that was already set.
+  assert.deepEqual(results.map((res) => res.statusCode), [500, 403, 403]);
+  for (const res of results) {
+    assert.match(res.body, /onBlock must send a response or return one/);
+    assert.equal(res.headers['cache-control'], 'private, no-store');
+  }
 });
 
 test('a refused request does not reach the handler', async (t) => {

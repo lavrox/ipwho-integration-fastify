@@ -137,7 +137,8 @@ async function plugin(fastify, options) {
     error.code = code;
     error.status = status;
     try {
-      onError(error);
+      // An async logger that fails must not become an unhandled rejection.
+      Promise.resolve(onError(error)).catch(() => {});
     } catch {
       // A broken logger must not break the request.
     }
@@ -203,7 +204,8 @@ async function plugin(fastify, options) {
     const code = typeof body?.error === 'string' ? body.error : status === 200 ? 'bad_response' : `http_${status}`;
     if (status === 401 || status === 403 || status === 429) {
       const wait = code === 'burst_limit_exceeded' ? SECOND : MINUTE;
-      paused = { until: Date.now() + wait, code };
+      // A burst reply that arrives late must not cut a longer pause short.
+      if (Date.now() + wait > paused.until) paused = { until: Date.now() + wait, code };
       return fail(code, 0, status);
     }
     return fail(code, MINUTE, status);
@@ -268,6 +270,45 @@ function countrySet(codes, name) {
   return set;
 }
 
+// How long onBlock has to send its response once it has finished.
+const ON_BLOCK_WAIT = 5 * SECOND;
+
+/**
+ * Runs onBlock and makes sure the request gets answered: by what onBlock sends,
+ * else by what it returns, else with an error. It is never left to hang.
+ */
+async function answer(onBlock, request, reply) {
+  const { send } = reply;
+  let sendCalled = false;
+  let onSend;
+  const sending = new Promise((resolve) => (onSend = resolve));
+  reply.send = function watchedSend(payload) {
+    sendCalled = true;
+    onSend();
+    return send.call(this, payload);
+  };
+  // A reply is "thenable". Without this, an async onBlock that returns one it
+  // has not sent, such as `return reply.code(403)`, would never finish.
+  reply.then = undefined;
+  const answered = () => sendCalled || reply.sent || reply.raw.writableEnded;
+  try {
+    const value = await onBlock(request, reply);
+    if (answered()) return;
+    if (value !== undefined && value !== reply) {
+      reply.send(value);
+      return;
+    }
+    // Some helpers (a file or a view) send a moment after they return.
+    let timer;
+    await Promise.race([sending, new Promise((resolve) => (timer = setTimeout(resolve, ON_BLOCK_WAIT)))]);
+    clearTimeout(timer);
+    if (!answered()) throw new Error('ipwho: onBlock must send a response or return one');
+  } finally {
+    delete reply.send;
+    delete reply.then;
+  }
+}
+
 function gate(name, isBlocked, options) {
   const { unknown = 'allow', status = 403, onBlock } = options;
   if (unknown !== 'allow' && unknown !== 'block') {
@@ -287,7 +328,7 @@ function gate(name, isBlocked, options) {
     const blocked = code ? isBlocked(code) : unknown === 'block';
     if (!blocked) return undefined;
     reply.header('cache-control', 'private, no-store');
-    if (onBlock) await onBlock(request, reply);
+    if (onBlock) await answer(onBlock, request, reply);
     else reply.code(status).type('text/plain; charset=utf-8').send('Sorry, this is not available in your country.');
     return reply; // tells Fastify the request is answered
   };

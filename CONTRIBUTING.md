@@ -21,4 +21,4 @@ From a fresh clone of `main`: `npm ci && npm test && npm publish --access public
 
 ## Layout
 
-`index.js` (the plugin and country hooks; no build step) · `index.mjs` (ES module entry) · `index.d.ts` (types) · `test/` · `example/server.js` · `scripts/check-package.sh`.
+`index.js` (the plugin and country hooks; no build step) · `index.mjs` (ES module entry) · `index.d.ts` and `index.d.mts` (types for `require` and `import`) · `test/` · `example/server.js` · `scripts/check-package.sh`.

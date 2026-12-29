@@ -78,11 +78,11 @@ fastify.addHook('onRequest', blockCountries(['AQ']));       // the whole app: 40
 blockCountries(['AQ'], { status: 451 });                    // your own status
 allowCountries(['AU'], { unknown: 'block' });               // only these
 blockCountries(['AQ'], {
-  onBlock: (request, reply) => reply.redirect('/not-available'), // your own response: it must send one
+  onBlock: (request, reply) => reply.redirect('/not-available'), // your own response
 });
 ```
 
-Each makes a hook for `onRequest` or `preHandler`. Register `ipwho` before you add them: a rule with no lookup before it fails the request with an error. If an app-wide rule redirects, make sure the rule does not also cover the page it redirects to. A refusal is marked `Cache-Control: private, no-store`. If a CDN or page cache answers without running your app, your rules don't run, so don't let it cache the pages you guard.
+Each makes a hook for `onRequest` or `preHandler`. `onBlock` sends a response or returns what to send; if it does neither within 5 seconds of finishing, the request fails with an error. Register `ipwho` before you add them: a rule with no lookup before it fails the request with an error. If an app-wide rule redirects, make sure the rule does not also cover the page it redirects to. A refusal is marked `Cache-Control: private, no-store`. If a CDN or page cache answers without running your app, your rules don't run, so don't let it cache the pages you guard.
 
 ## When there is no answer
 

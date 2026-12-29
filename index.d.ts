@@ -79,7 +79,7 @@ export interface CountryGateOptions {
   unknown?: 'allow' | 'block';
   /** Status of a refusal, 400 to 599. Default 403; 451 means "unavailable for legal reasons". */
   status?: number;
-  /** Send your own response instead. It must send one. */
+  /** Your own response instead: send it, or return what to send. */
   onBlock?: (request: FastifyRequest, reply: FastifyReply) => unknown;
 }
 

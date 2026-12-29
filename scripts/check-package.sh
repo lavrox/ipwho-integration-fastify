@@ -33,4 +33,8 @@ JS
 node smoke.cjs
 node --input-type=module -e "import ipwho, { blockCountries, allowCountries } from '@ipwho/fastify';
   if (![ipwho, blockCountries, allowCountries].every((f) => typeof f === 'function')) process.exit(1);"
+# An ES module TypeScript project, against the installed package.
+npm install --silent --no-audit --no-fund typescript@5.9 @types/node@22
+cp "$root/test/types.mts" smoke.mts
+npx tsc --noEmit --strict --target es2022 --module nodenext --types node smoke.mts
 echo "package: ok"
