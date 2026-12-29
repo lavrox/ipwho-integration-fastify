@@ -111,7 +111,7 @@ require('fastify')({ trustProxy: '127.0.0.1' });              // a proxy on the 
 require('fastify')({ trustProxy: ['10.0.0.0/8', 'loopback'] }); // your own ranges
 ```
 
-Do not use a number: current Fastify 5 releases trust no proxy when `trustProxy` is a number. Too narrow, and every visitor looks like your proxy, so no country is known. Too wide, or `true`, and a visitor can choose their own address and get past your rules. With no proxy, leave it unset. On a host that puts the address in its own header, pass `getIp`:
+Do not use a number: current Fastify 5 releases trust no proxy when `trustProxy` is a number. Too narrow, and every visitor looks like your proxy: they all get no country, or the proxy's country, and no error says so. Too wide, or `true`, and a visitor can choose their own address and get past your rules. With no proxy, leave it unset. On a host that puts the address in its own header, pass `getIp`:
 
 ```js
 fastify.register(ipwho, { getIp: (request) => request.headers['cf-connecting-ip'] }); // only if every request comes through Cloudflare
